@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mcprack-sync-cline"
+version = "1.0.0"
+description = "Keep Cline CLI's MCP servers and LLM provider in sync with mcprack"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [{name = "Vítězslav Dvořák", email = "info@vitexsoftware.cz"}]
+dependencies = ["mcprack-client>=1.1.0"]
+
+[project.scripts]
+mcprack-sync-cline = "mcprack_sync_cline.__main__:main"
+
+[project.urls]
+Homepage = "https://github.com/VitexSoftware/mcprack-sync-cline"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["mcprack_sync_cline*"]

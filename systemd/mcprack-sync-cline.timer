@@ -1,0 +1,11 @@
+[Unit]
+Description=Periodic mcprack MCP config sync for Cline CLI
+Documentation=https://github.com/VitexSoftware/mcprack-sync-cline
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

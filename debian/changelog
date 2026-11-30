@@ -1,0 +1,6 @@
+mcprack-sync-cline (1.0.0-1) UNRELEASED; urgency=medium
+
+  * Initial release - sync MCP servers from mcprack into Cline CLI and
+    preconfigure the LLM mcprack advertises (GET /api/v1/me/agent).
+
+ -- Vítězslav Dvořák <info@vitexsoftware.cz>  Mon, 30 Nov 2026 23:47:34 +0100

@@ -1,0 +1,80 @@
+"""Write the LLM mcprack advertises into Cline's provider settings.
+
+The shape is what `cline auth -p <provider> -b <url> -m <model> -k <key>`
+writes (cline 3.0.x, verified):
+
+    providers.json
+      {"version": 1, "lastUsedProvider": "<provider>", "modes": {},
+       "providers": {"<provider>": {"settings": {"provider", "apiKey", "model",
+                                                "baseUrl"},
+                                    "updatedAt": "<ISO time>",
+                                    "tokenSource": "manual"}}}
+
+`updatedAt` matters: Cline prefers the newest provider entry over the one it
+remembered in its session database, so it is bumped whenever we change the
+entry. The key is written to a file (never put on a command line, where `ps`
+would show it), created 0600.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Any
+
+
+def _now() -> str:
+    """ISO 8601 UTC with milliseconds, like Cline writes it."""
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def merge_provider(existing: dict[str, Any], llm: dict[str, Any], *, set_default: bool) -> tuple[dict[str, Any], list[str]]:
+    """Return (new providers.json content, list of human-readable changes).
+    Other providers and unrelated keys are kept. The advertised provider becomes
+    Cline's default when `set_default`, or when Cline has no default yet (a fresh
+    install would otherwise start with the Cline cloud account login)."""
+    data = dict(existing or {})
+    data.setdefault("version", 1)
+    data.setdefault("modes", {})
+    providers = dict(data.get("providers") or {}) if isinstance(data.get("providers"), dict) else {}
+    pid = llm["provider"]
+    changes: list[str] = []
+
+    entry = dict(providers.get(pid) or {}) if isinstance(providers.get(pid), dict) else {}
+    settings = dict(entry.get("settings") or {}) if isinstance(entry.get("settings"), dict) else {}
+    wanted = {**settings, "provider": pid, "baseUrl": llm["base_url"], "model": llm["model"], "apiKey": llm["api_key"]}
+    if wanted != settings:
+        changes.append(f"provider {pid}: {llm['model']} @ {llm['base_url']}")
+
+    current_default = data.get("lastUsedProvider")
+    make_default = (set_default or not current_default) and current_default != pid
+    if make_default:
+        changes.append(f"default provider: {current_default or '(none)'} -> {pid}")
+
+    if changes:
+        entry.update({"settings": wanted, "updatedAt": _now(), "tokenSource": entry.get("tokenSource") or "manual"})
+        providers[pid] = entry
+        data["providers"] = providers
+        if make_default:
+            data["lastUsedProvider"] = pid
+    return data, changes
+
+
+def merge_model_info(existing: dict[str, Any], llm: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+    """models.json: record the context window of the advertised model, so Cline
+    compacts the conversation in time. Returns (content, changed)."""
+    if not llm.get("context_window"):
+        return existing, False
+    data = dict(existing or {})
+    data.setdefault("version", 1)
+    providers = dict(data.get("providers") or {}) if isinstance(data.get("providers"), dict) else {}
+    provider = dict(providers.get(llm["provider"]) or {})
+    models = dict(provider.get("models") or {}) if isinstance(provider.get("models"), dict) else {}
+    info = dict(models.get(llm["model"]) or {}) if isinstance(models.get(llm["model"]), dict) else {}
+    if info.get("contextWindow") == llm["context_window"]:
+        return existing, False
+    info["contextWindow"] = llm["context_window"]
+    models[llm["model"]] = info
+    provider["models"] = models
+    providers[llm["provider"]] = provider
+    data["providers"] = providers
+    return data, True

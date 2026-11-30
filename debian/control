@@ -1,0 +1,30 @@
+Source: mcprack-sync-cline
+Section: utils
+Priority: optional
+Maintainer: Vítězslav Dvořák <info@vitexsoftware.cz>
+Build-Depends:
+ debhelper-compat (= 13),
+ dh-python,
+ pybuild-plugin-pyproject,
+ python3-all,
+ python3-setuptools,
+Standards-Version: 4.7.0
+Homepage: https://github.com/VitexSoftware/mcprack-sync-cline
+Vcs-Git: https://github.com/VitexSoftware/mcprack-sync-cline.git
+Vcs-Browser: https://github.com/VitexSoftware/mcprack-sync-cline
+Rules-Requires-Root: no
+
+Package: mcprack-sync-cline
+Architecture: all
+Depends:
+ ${misc:Depends},
+ ${python3:Depends},
+ python3-mcprack-client (>= 1.1.0),
+Recommends:
+ cline-client,
+Description: set up Cline CLI from mcprack: MCP servers and the LLM
+ Fetches the user's selected MCP servers from a mcprack instance and merges
+ them into Cline CLI's cline_mcp_settings.json, and writes the LLM that
+ mcprack recommends (for example a local llama.cpp server) into Cline's
+ provider settings, so `cline` works with one command. Honours CLINE_DIR.
+ Includes an optional systemd user timer.

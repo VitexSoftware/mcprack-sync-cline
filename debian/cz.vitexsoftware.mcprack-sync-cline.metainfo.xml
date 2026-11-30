@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="console-application">
+  <id>cz.vitexsoftware.mcprack-sync-cline</id>
+  <name>mcprack-sync-cline</name>
+  <summary>Set up Cline CLI from mcprack: MCP servers and the LLM</summary>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="cz.vitexsoftware">
+    <name>VitexSoftware</name>
+  </developer>
+  <description>
+    <p>
+      Fetches the user's MCP server selection from a mcprack catalog and merges
+      it into the Cline CLI configuration, and preconfigures the LLM the mcprack
+      instance recommends as Cline's provider. Optional systemd user timer
+      keeps the config up to date hourly.
+    </p>
+  </description>
+  <url type="homepage">https://github.com/VitexSoftware/mcprack-sync-cline</url>
+  <provides>
+    <binary>mcprack-sync-cline</binary>
+  </provides>
+  <categories>
+    <category>Utility</category>
+    <category>Development</category>
+  </categories>
+</component>
