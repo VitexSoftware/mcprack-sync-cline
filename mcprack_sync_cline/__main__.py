@@ -10,10 +10,11 @@ from urllib.parse import urlsplit
 
 from mcprack_client.api import McprackApiError, fetch_agent
 from mcprack_client.cli import run_cli
+from mcprack_client.validate import origin_of, transport_is_acceptable
 from mcprack_client.write import ConcurrentModification, atomic_write_json, file_signature, load_json_file
 
 from .paths import mcp_settings_path, models_path, providers_path
-from .provider import merge_model_info, merge_provider
+from .provider import EndpointChange, merge_model_info, merge_provider
 
 # Relay routes that carry no credential of their own (OAuth / Bearer mode).
 # Cline does not expand ${VAR}, so for these the token is written as a header.
@@ -32,8 +33,8 @@ def _extend_sync(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--set-default",
         action="store_true",
-        help="Make the LLM mcprack advertises Cline's default provider "
-        "(done automatically when Cline has no default yet)",
+        help="Make the LLM mcprack advertises Cline's default provider (done automatically when Cline "
+        "has no default yet); also accepts a changed LLM address, which a plain sync refuses",
     )
 
 
@@ -43,9 +44,19 @@ def add_token_header(remote: dict[str, Any], settings: Any) -> dict[str, Any]:
     servers = remote.get("mcpServers")
     if not isinstance(servers, dict):
         return remote
+    # Validation already confined every URL to these origins and to TLS; check
+    # again right where the token is attached, so it can never go elsewhere.
+    own = {origin_of(u) for u in (settings.url, *settings.trusted_origins)} - {None}
     patched = {}
     for name, entry in servers.items():
-        if isinstance(entry, dict) and _TOKENLESS.search(urlsplit(entry.get("url", "")).path) and "headers" not in entry:
+        url = entry.get("url", "") if isinstance(entry, dict) else ""
+        if (
+            isinstance(entry, dict)
+            and _TOKENLESS.search(urlsplit(url).path)
+            and "headers" not in entry
+            and origin_of(url) in own
+            and transport_is_acceptable(url, allow_insecure=settings.allow_insecure)
+        ):
             entry = {**entry, "headers": {"Authorization": f"Bearer {settings.token}"}}
         patched[name] = entry
     return {**remote, "mcpServers": patched}
@@ -88,6 +99,14 @@ def sync_llm(args: argparse.Namespace, settings: Any) -> int:
     providers = providers_path()
     try:
         _content, changes = merge_provider(load_json_file(providers), llm, set_default=args.set_default)
+    except EndpointChange as exc:
+        # Not an error of the sync (the servers are done): report and leave it.
+        print(
+            f"llm:       mcprack now advertises {exc.new} for {exc.provider}, Cline uses {exc.old} - "
+            "NOT changed; run `mcprack-sync-cline sync --set-default` if you trust the new address",
+            file=sys.stderr,
+        )
+        return 0
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
         return 1
@@ -107,7 +126,7 @@ def sync_llm(args: argparse.Namespace, settings: Any) -> int:
             print(f"wrote:     {providers}")
         if _write_merged(models_path(), lambda existing: merge_model_info(existing, llm)):
             print(f"wrote:     {models_path()} (context window {llm['context_window']})")
-    except (ValueError, RuntimeError) as exc:
+    except (ValueError, RuntimeError, EndpointChange) as exc:
         print(str(exc), file=sys.stderr)
         return 1
     return 0

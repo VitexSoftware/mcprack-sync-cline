@@ -40,6 +40,9 @@ mcprack-sync-cline status
 - The advertised LLM becomes Cline's default provider only with
   `--set-default`, or when Cline has no default yet (fresh install). Other
   providers you configured stay as they are.
+- Trust on first use: once Cline has an address for that provider, a plain
+  (timer) sync never switches it to a different one - it warns instead. Run
+  `sync --set-default` to accept the new address.
 - Cline does not expand `${VAR}` in a server's URL or headers, so the file
   holds your personal access URL (or, with OAuth on mcprack, your token as an
   `Authorization` header). It is written `0600`; keep it private.

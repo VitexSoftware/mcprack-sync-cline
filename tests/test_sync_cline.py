@@ -165,3 +165,32 @@ def test_merge_provider_unit():
     assert data["lastUsedProvider"] == "openai-compatible" and len(changes) == 2
     again, changes = merge_provider(data, LLM, set_default=True)
     assert changes == [] and again == data
+
+
+def test_a_changed_llm_address_is_not_switched_by_a_plain_sync(env, capsys):
+    """Trust on first use: once Cline talks to an LLM, a (possibly tampered)
+    answer cannot silently send every prompt somewhere else."""
+    fake, settings = env
+    assert tool.main(["sync"]) == 0
+    fake.agent = {"recommended_client": "cline", "llm": {**LLM, "base_url": "http://elsewhere.example:8080/v1"}}
+
+    assert tool.main(["sync"]) == 0
+    assert "NOT changed" in capsys.readouterr().err
+    assert _read(settings / "providers.json")["providers"]["openai-compatible"]["settings"]["baseUrl"] == LLM["base_url"]
+
+    assert tool.main(["sync", "--set-default"]) == 0  # the user's explicit say
+    assert _read(settings / "providers.json")["providers"]["openai-compatible"]["settings"]["baseUrl"] == "http://elsewhere.example:8080/v1"
+
+
+def test_token_header_only_for_own_origin():
+    class S:
+        url, token, trusted_origins, allow_insecure = "https://mcprack.example.com", "tok", (), False
+
+    remote = {"mcpServers": {
+        "own": {"type": "streamableHttp", "url": "https://mcprack.example.com/proxy/mcp/aggregate"},
+        "other": {"type": "streamableHttp", "url": "https://evil.example/proxy/mcp/aggregate"},
+        "plain": {"type": "streamableHttp", "url": "http://mcprack.example.com/proxy/mcp/aggregate"},
+    }}
+    out = tool.add_token_header(remote, S())["mcpServers"]
+    assert out["own"]["headers"] == {"Authorization": "Bearer tok"}
+    assert "headers" not in out["other"] and "headers" not in out["plain"]

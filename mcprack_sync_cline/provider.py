@@ -27,11 +27,25 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
+class EndpointChange(Exception):
+    """mcprack advertises a different LLM address than the one Cline already
+    uses for that provider. Every prompt (code, file contents) would go to the
+    new address, so a scheduled sync does not switch it on its own."""
+
+    def __init__(self, provider: str, old: str, new: str):
+        super().__init__(f"{provider}: {old} -> {new}")
+        self.provider, self.old, self.new = provider, old, new
+
+
 def merge_provider(existing: dict[str, Any], llm: dict[str, Any], *, set_default: bool) -> tuple[dict[str, Any], list[str]]:
     """Return (new providers.json content, list of human-readable changes).
     Other providers and unrelated keys are kept. The advertised provider becomes
     Cline's default when `set_default`, or when Cline has no default yet (a fresh
-    install would otherwise start with the Cline cloud account login)."""
+    install would otherwise start with the Cline cloud account login).
+
+    Trust on first use: an address already configured for the provider is only
+    replaced by a different one with `set_default` (the user's explicit say);
+    otherwise EndpointChange is raised and nothing is changed."""
     data = dict(existing or {})
     data.setdefault("version", 1)
     data.setdefault("modes", {})
@@ -41,6 +55,9 @@ def merge_provider(existing: dict[str, Any], llm: dict[str, Any], *, set_default
 
     entry = dict(providers.get(pid) or {}) if isinstance(providers.get(pid), dict) else {}
     settings = dict(entry.get("settings") or {}) if isinstance(entry.get("settings"), dict) else {}
+    old_url = str(settings.get("baseUrl") or "").strip()
+    if old_url and old_url.rstrip("/") != llm["base_url"].rstrip("/") and not set_default:
+        raise EndpointChange(pid, old_url, llm["base_url"])
     wanted = {**settings, "provider": pid, "baseUrl": llm["base_url"], "model": llm["model"], "apiKey": llm["api_key"]}
     if wanted != settings:
         changes.append(f"provider {pid}: {llm['model']} @ {llm['base_url']}")
