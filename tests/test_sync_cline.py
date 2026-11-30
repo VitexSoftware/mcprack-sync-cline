@@ -58,8 +58,9 @@ def env(tmp_path, monkeypatch):
     fake = FakeMcprack()
     monkeypatch.setenv("MCPRACK_URL", fake.url)
     monkeypatch.setenv("MCPRACK_TOKEN", "mcr_tok")
-    for name in ("MCPRACK_TRUSTED_ORIGINS", "MCPRACK_ALLOW_INSECURE"):
-        monkeypatch.delenv(name, raising=False)
+    for name in ("MCPRACK_TRUSTED_ORIGINS", "MCPRACK_ALLOW_INSECURE",
+                 "http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"):
+        monkeypatch.delenv(name, raising=False)  # a build env proxy would swallow the loopback fake
     yield fake, tmp_path / "cline" / "data" / "settings"
     fake.server.shutdown()
 
