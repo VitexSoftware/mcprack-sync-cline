@@ -10,7 +10,7 @@ import pytest
 
 from mcprack_client import config as client_config
 from mcprack_sync_cline import __main__ as tool
-from mcprack_sync_cline.provider import merge_provider
+from mcprack_sync_cline.provider import merge_model_info, merge_provider, token_budget
 
 LLM = {
     "provider": "openai-compatible",
@@ -85,7 +85,10 @@ def test_fresh_install_gets_servers_and_default_llm(env):
     assert providers["modes"] == {}
 
     models = _read(settings / "models.json")
-    assert models["providers"]["openai-compatible"]["models"][LLM["model"]]["contextWindow"] == 65536
+    # half the window: Cline compacts at 90 % of maxInputTokens, measured in its
+    # own (low) estimate - with the window alone the server refused first
+    assert models["providers"]["openai-compatible"]["models"][LLM["model"]] == {
+        "contextWindow": 65536, "maxInputTokens": 32768, "maxTokens": 8192}
 
 
 def test_existing_default_is_kept_unless_set_default(env):
@@ -195,3 +198,23 @@ def test_token_header_only_for_own_origin():
     out = tool.add_token_header(remote, S())["mcpServers"]
     assert out["own"]["headers"] == {"Authorization": "Bearer tok"}
     assert "headers" not in out["other"] and "headers" not in out["plain"]
+
+
+def test_token_budget_prefers_what_mcprack_advertises():
+    assert token_budget({**LLM, "context_window": None}) == {}
+    assert token_budget({**LLM, "context_window": 131072}) == {
+        "contextWindow": 131072, "maxInputTokens": 65536, "maxTokens": 16384}
+    assert token_budget({**LLM, "context_window": 131072, "max_input_tokens": 90000, "max_output_tokens": 4096}) == {
+        "contextWindow": 131072, "maxInputTokens": 90000, "maxTokens": 4096}
+    # never leaves less room than the answer needs
+    assert token_budget({**LLM, "context_window": 131072, "max_input_tokens": 131072})["maxInputTokens"] == 131072 - 16384
+
+
+def test_an_entry_with_only_the_window_gets_the_budget_and_keeps_other_keys():
+    existing = {"version": 1, "providers": {"openai-compatible": {"models": {LLM["model"]: {
+        "contextWindow": 65536, "supportsVision": False}}}}}
+    data, changed = merge_model_info(existing, LLM)
+    assert changed
+    assert data["providers"]["openai-compatible"]["models"][LLM["model"]] == {
+        "contextWindow": 65536, "supportsVision": False, "maxInputTokens": 32768, "maxTokens": 8192}
+    assert merge_model_info(data, LLM) == (data, False)

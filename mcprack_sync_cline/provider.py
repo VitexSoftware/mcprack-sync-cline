@@ -76,10 +76,38 @@ def merge_provider(existing: dict[str, Any], llm: dict[str, Any], *, set_default
     return data, changes
 
 
+# The same split mcprack's config_formats.llm_token_budget() advertises; used
+# when an older mcprack sends only the context window.
+INPUT_SHARE = 0.5
+MAX_OUTPUT_TOKENS_DEFAULT = 16384
+
+
+def token_budget(llm: dict[str, Any]) -> dict[str, int]:
+    """Cline's models.json fields for the advertised model: `contextWindow` (the
+    server's limit), `maxInputTokens` (Cline compacts the conversation at 90 %
+    of it) and `maxTokens` (longest answer, reasoning included). Empty when
+    mcprack advertises no context window."""
+    window = llm.get("context_window")
+    if not window:
+        return {}
+    output = llm.get("max_output_tokens") or min(MAX_OUTPUT_TOKENS_DEFAULT, window // 8)
+    output = min(output, window // 2)
+    budget = llm.get("max_input_tokens") or int(window * INPUT_SHARE)
+    return {"contextWindow": window, "maxInputTokens": max(1, min(budget, window - output)), "maxTokens": output}
+
+
 def merge_model_info(existing: dict[str, Any], llm: dict[str, Any]) -> tuple[dict[str, Any], bool]:
-    """models.json: record the context window of the advertised model, so Cline
-    compacts the conversation in time. Returns (content, changed)."""
-    if not llm.get("context_window"):
+    """models.json: record the context budget of the advertised model, so Cline
+    compacts the conversation before the server refuses a request.
+
+    Cline estimates tokens from characters (about 4 per token) while e.g. the
+    Qwen tokenizer averages 2-4, so with `contextWindow` alone (= the server
+    limit) Cline compacted only after the server had answered "request exceeds
+    the available context size". `maxInputTokens` - half the window unless
+    mcprack says otherwise - moves the compaction early enough.
+    Returns (content, changed)."""
+    wanted = token_budget(llm)
+    if not wanted:
         return existing, False
     data = dict(existing or {})
     data.setdefault("version", 1)
@@ -87,9 +115,9 @@ def merge_model_info(existing: dict[str, Any], llm: dict[str, Any]) -> tuple[dic
     provider = dict(providers.get(llm["provider"]) or {})
     models = dict(provider.get("models") or {}) if isinstance(provider.get("models"), dict) else {}
     info = dict(models.get(llm["model"]) or {}) if isinstance(models.get(llm["model"]), dict) else {}
-    if info.get("contextWindow") == llm["context_window"]:
+    if all(info.get(key) == value for key, value in wanted.items()):
         return existing, False
-    info["contextWindow"] = llm["context_window"]
+    info.update(wanted)
     models[llm["model"]] = info
     provider["models"] = models
     providers[llm["provider"]] = provider

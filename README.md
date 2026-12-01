@@ -5,7 +5,28 @@ Set up the **Cline CLI** (`cline`, Debian package `cline-client`) from a
 
 - the MCP servers you selected in mcprack → `~/.cline/data/settings/cline_mcp_settings.json`
 - the LLM mcprack recommends (e.g. a local llama.cpp server) → Cline's
-  `providers.json` (+ the model's context window in `models.json`)
+  `providers.json`, and its context budget in `models.json`
+  (`contextWindow`, `maxInputTokens`, `maxTokens`)
+
+### Context budget
+
+Cline compacts the conversation once its estimate reaches 90 % of the
+model's `maxInputTokens` (or of `contextWindow` when that is missing). It
+estimates about 4 characters per token, while a local model's tokenizer (Qwen:
+2.1 for JSON to 3.9 for Python) produces up to twice as many tokens - so with
+`contextWindow` alone Cline compacted only after the server had refused the
+request (`request (N tokens) exceeds the available context size`).
+
+The sync therefore writes, for the advertised model:
+
+| models.json | Value | From mcprack |
+|---|---|---|
+| `contextWindow` | the server's real limit (`llama-server -c`) | `RECOMMENDED_LLM_CONTEXT_WINDOW` |
+| `maxInputTokens` | half of it by default | `RECOMMENDED_LLM_MAX_INPUT_TOKENS` |
+| `maxTokens` | min(16384, window / 8) by default | `RECOMMENDED_LLM_MAX_OUTPUT_TOKENS` |
+
+An older mcprack that advertises only the window gets the same defaults
+computed here. Other keys of the entry (e.g. `supportsVision`) are kept.
 
 Cline is mcprack's recommended agent. `$CLINE_DIR` is honoured, like Cline does.
 

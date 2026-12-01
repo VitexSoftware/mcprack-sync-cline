@@ -14,7 +14,7 @@ from mcprack_client.validate import origin_of, transport_is_acceptable
 from mcprack_client.write import ConcurrentModification, atomic_write_json, file_signature, load_json_file
 
 from .paths import mcp_settings_path, models_path, providers_path
-from .provider import EndpointChange, merge_model_info, merge_provider
+from .provider import EndpointChange, merge_model_info, merge_provider, token_budget
 
 # Relay routes that carry no credential of their own (OAuth / Bearer mode).
 # Cline does not expand ${VAR}, so for these the token is written as a header.
@@ -125,7 +125,11 @@ def sync_llm(args: argparse.Namespace, settings: Any) -> int:
             _write_merged(providers, merge)
             print(f"wrote:     {providers}")
         if _write_merged(models_path(), lambda existing: merge_model_info(existing, llm)):
-            print(f"wrote:     {models_path()} (context window {llm['context_window']})")
+            budget = token_budget(llm)
+            print(
+                f"wrote:     {models_path()} (context window {budget['contextWindow']}, "
+                f"compacts near {budget['maxInputTokens']} input tokens, answers up to {budget['maxTokens']})"
+            )
     except (ValueError, RuntimeError, EndpointChange) as exc:
         print(str(exc), file=sys.stderr)
         return 1
