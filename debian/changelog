@@ -1,3 +1,13 @@
+mcprack-sync-cline (1.1.0-1) UNRELEASED; urgency=medium
+
+  * Write every model mcprack advertises into models.json with Cline's
+    pricing, so Cline shows the cost of a task instead of $0.00 and the
+    model can be switched in Cline (spoje#20477).
+  * mcprack LLM gateway: mint a personal key (needs scope llm:access), keep
+    it while it works, renew it when expired; sent only to mcprack's origin.
+
+ -- Vítězslav Dvořák <info@vitexsoftware.cz>  Mon, 07 Dec 2026 17:49:03 +0100
+
 mcprack-sync-cline (1.0.0-1) UNRELEASED; urgency=medium
 
   * Initial release - sync MCP servers from mcprack into Cline CLI and

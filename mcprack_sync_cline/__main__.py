@@ -4,17 +4,18 @@ from __future__ import annotations
 
 import argparse
 import re
+import socket
 import sys
 from typing import Any
 from urllib.parse import urlsplit
 
-from mcprack_client.api import McprackApiError, fetch_agent
+from mcprack_client.api import McprackApiError, create_llm_key, fetch_agent, llm_key_works
 from mcprack_client.cli import run_cli
 from mcprack_client.validate import origin_of, transport_is_acceptable
 from mcprack_client.write import ConcurrentModification, atomic_write_json, file_signature, load_json_file
 
 from .paths import mcp_settings_path, models_path, providers_path
-from .provider import EndpointChange, merge_model_info, merge_provider, token_budget
+from .provider import EndpointChange, merge_model_info, merge_provider, model_entries
 
 # Relay routes that carry no credential of their own (OAuth / Bearer mode).
 # Cline does not expand ${VAR}, so for these the token is written as a header.
@@ -78,6 +79,50 @@ def _write_merged(path, merge) -> bool:
     raise RuntimeError(f"{path} keeps changing while it is being updated - nothing was written, try again")
 
 
+def _describe(info: dict[str, Any]) -> str:
+    parts = []
+    if info.get("contextWindow"):
+        parts.append(
+            f"context window {info['contextWindow']}, compacts near {info.get('maxInputTokens')} input tokens, "
+            f"answers up to {info.get('maxTokens')}"
+        )
+    price = info.get("pricing")
+    if price:
+        parts.append(f"${price['input']:g} in / ${price['output']:g} out / ${price['cacheRead']:g} cached per 1M tokens")
+    return f" ({'; '.join(parts)})" if parts else ""
+
+
+def gateway_key(args: argparse.Namespace, settings: Any, llm: dict[str, Any], providers: dict[str, Any]) -> str:
+    """This installation's key for the mcprack LLM gateway: the one Cline
+    already has when the gateway still accepts it, otherwise a new one minted
+    with the sync token (POST /api/v1/me/llm-key; the previous key of this
+    host is revoked). The key is a mcprack credential, so it only ever goes to
+    mcprack's own origin."""
+    own = {origin_of(u) for u in (settings.url, *settings.trusted_origins)} - {None}
+    if origin_of(llm["base_url"]) not in own:
+        raise ValueError(
+            f"mcprack advertises its LLM gateway at {llm['base_url']}, outside {settings.url} - "
+            "no key is sent there"
+        )
+    entry = (providers.get("providers") or {}).get(llm["provider"]) if isinstance(providers, dict) else None
+    current = (entry or {}).get("settings") or {} if isinstance(entry, dict) else {}
+    key = current.get("apiKey") if isinstance(current, dict) else None
+    same_url = str(current.get("baseUrl") or "").rstrip("/") == llm["base_url"].rstrip("/") if current else False
+    if same_url and isinstance(key, str) and key.startswith("mcpk_"):
+        if llm_key_works(llm["base_url"], key, allow_insecure=settings.allow_insecure):
+            return key
+        print("llm:       the gateway no longer accepts Cline's key (expired or revoked) - getting a new one")
+    if args.dry_run:
+        print("llm:       would get a personal key for the LLM gateway (POST /api/v1/me/llm-key)")
+        return key if isinstance(key, str) and key else "<new key>"
+    created = create_llm_key(
+        settings.url, settings.token, client="cline", host=socket.gethostname(), allow_insecure=settings.allow_insecure
+    )
+    print("llm:       got a personal key for the LLM gateway" +
+          (f" (valid until {created['expires_at']})" if created.get("expires_at") else ""))
+    return created["token"]
+
+
 def sync_llm(args: argparse.Namespace, settings: Any) -> int:
     if getattr(args, "no_llm", False):
         return 0
@@ -97,6 +142,21 @@ def sync_llm(args: argparse.Namespace, settings: Any) -> int:
         return 0
 
     providers = providers_path()
+    if llm.get("gateway") and not llm.get("api_key"):
+        try:
+            # A changed address is refused below anyway: no key minted for it.
+            merge_provider(load_json_file(providers), {**llm, "api_key": "-"}, set_default=args.set_default)
+        except EndpointChange:
+            pass
+        else:
+            try:
+                key = gateway_key(args, settings, llm, load_json_file(providers))
+            except (McprackApiError, ValueError) as exc:
+                print(f"llm:       {exc}", file=sys.stderr)
+                return 1
+            llm = {**llm, "api_key": key}
+    if not llm.get("api_key"):
+        llm = {**llm, "api_key": "-"}  # only reaches merge_provider's EndpointChange report
     try:
         _content, changes = merge_provider(load_json_file(providers), llm, set_default=args.set_default)
     except EndpointChange as exc:
@@ -125,11 +185,9 @@ def sync_llm(args: argparse.Namespace, settings: Any) -> int:
             _write_merged(providers, merge)
             print(f"wrote:     {providers}")
         if _write_merged(models_path(), lambda existing: merge_model_info(existing, llm)):
-            budget = token_budget(llm)
-            print(
-                f"wrote:     {models_path()} (context window {budget['contextWindow']}, "
-                f"compacts near {budget['maxInputTokens']} input tokens, answers up to {budget['maxTokens']})"
-            )
+            print(f"wrote:     {models_path()}")
+            for model_id, info in model_entries(llm).items():
+                print(f"model:     {model_id}{_describe(info)}")
     except (ValueError, RuntimeError, EndpointChange) as exc:
         print(str(exc), file=sys.stderr)
         return 1

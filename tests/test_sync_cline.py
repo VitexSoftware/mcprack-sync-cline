@@ -26,13 +26,34 @@ class FakeMcprack:
         self.config = {}
         self.agent = {"recommended_client": "cline", "llm": LLM}
         self.agent_status = 200
+        self.valid_keys = set()
+        self.minted = []
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *args):
                 pass
 
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length") or 0)
+                body = json.loads(self.rfile.read(length) or b"{}")
+                key = f"mcpk_{'k' * 40}{len(outer.minted)}"
+                outer.minted.append(body)
+                outer.valid_keys = {key}  # the previous key of this host is revoked
+                payload = json.dumps({"data": {"token": key, "base_url": f"{outer.url}/llm/v1"}}).encode()
+                self.send_response(201)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(payload)
+
             def do_GET(self):
+                if self.path == "/llm/v1/models":
+                    ok = self.headers.get("Authorization", "")[7:] in outer.valid_keys
+                    self.send_response(200 if ok else 401)
+                    self.send_header("Content-Type", "application/json")
+                    self.end_headers()
+                    self.wfile.write(b'{"object": "list", "data": []}')
+                    return
                 if self.path == "/api/v1/me/agent":
                     status, data = outer.agent_status, outer.agent
                 else:
@@ -218,3 +239,77 @@ def test_an_entry_with_only_the_window_gets_the_budget_and_keeps_other_keys():
     assert data["providers"]["openai-compatible"]["models"][LLM["model"]] == {
         "contextWindow": 65536, "supportsVision": False, "maxInputTokens": 32768, "maxTokens": 8192}
     assert merge_model_info(data, LLM) == (data, False)
+
+
+def _gateway_llm(fake):
+    return {
+        "provider": "openai-compatible",
+        "base_url": f"{fake.url}/llm/v1",
+        "model": "qwen3.5-27b",
+        "context_window": 32768,
+        "max_input_tokens": 16384,
+        "max_output_tokens": 4096,
+        "api_key": None,
+        "gateway": True,
+        "pricing": {"input": 0.6, "output": 11.0, "cacheRead": 0.06, "cacheWrite": 0},
+        "models": [
+            {"id": "qwen3.5-27b", "name": "Qwen3.5 27B", "default": True, "context_window": 32768,
+             "max_input_tokens": 16384, "max_output_tokens": 4096,
+             "pricing": {"input": 0.6, "output": 11.0, "cacheRead": 0.06, "cacheWrite": 0}},
+            {"id": "qwen3.5-9b", "context_window": 131072, "max_input_tokens": 65536, "max_output_tokens": 16384,
+             "supports_vision": True, "pricing": {"input": 0.1, "output": 2.0, "cacheRead": 0.01, "cacheWrite": 0}},
+        ],
+    }
+
+
+def test_gateway_mints_key_and_writes_all_models_with_prices(env):
+    fake, settings = env
+    fake.agent = {"recommended_client": "cline", "llm": _gateway_llm(fake)}
+    assert tool.main(["sync"]) == 0
+
+    assert len(fake.minted) == 1 and fake.minted[0]["client"] == "cline"
+    entry = _read(settings / "providers.json")["providers"]["openai-compatible"]["settings"]
+    assert entry["baseUrl"] == f"{fake.url}/llm/v1"
+    assert entry["model"] == "qwen3.5-27b"
+    assert entry["apiKey"] in fake.valid_keys
+    models = _read(settings / "models.json")["providers"]["openai-compatible"]["models"]
+    assert models["qwen3.5-27b"]["pricing"] == {"input": 0.6, "output": 11.0, "cacheRead": 0.06, "cacheWrite": 0.0}
+    assert models["qwen3.5-9b"] == {
+        "contextWindow": 131072, "maxInputTokens": 65536, "maxTokens": 16384, "supportsVision": True,
+        "pricing": {"input": 0.1, "output": 2.0, "cacheRead": 0.01, "cacheWrite": 0.0}}
+
+    # a working key is kept; nothing is minted again
+    assert tool.main(["sync"]) == 0
+    assert len(fake.minted) == 1
+
+
+def test_gateway_key_renewed_when_rejected(env):
+    fake, settings = env
+    fake.agent = {"recommended_client": "cline", "llm": _gateway_llm(fake)}
+    assert tool.main(["sync"]) == 0
+    fake.valid_keys = set()  # expired / revoked
+    assert tool.main(["sync"]) == 0
+    assert len(fake.minted) == 2
+    assert _read(settings / "providers.json")["providers"]["openai-compatible"]["settings"]["apiKey"] in fake.valid_keys
+
+
+def test_gateway_switch_needs_set_default_and_mints_nothing_before(env, capsys):
+    fake, settings = env
+    assert tool.main(["sync"]) == 0  # Cline on llama-server directly
+    fake.agent = {"recommended_client": "cline", "llm": _gateway_llm(fake)}
+    assert tool.main(["sync"]) == 0
+    assert fake.minted == []
+    assert "NOT changed" in capsys.readouterr().err
+    assert tool.main(["sync", "--set-default"]) == 0
+    assert len(fake.minted) == 1
+    assert _read(settings / "providers.json")["providers"]["openai-compatible"]["settings"]["baseUrl"].endswith("/llm/v1")
+
+
+def test_gateway_on_foreign_origin_gets_no_key(env, capsys):
+    fake, settings = env
+    llm = _gateway_llm(fake)
+    llm["base_url"] = "https://elsewhere.example.com/llm/v1"
+    fake.agent = {"recommended_client": "cline", "llm": llm}
+    assert tool.main(["sync"]) == 1
+    assert fake.minted == []
+    assert "no key is sent there" in capsys.readouterr().err

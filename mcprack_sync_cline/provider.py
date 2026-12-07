@@ -96,29 +96,71 @@ def token_budget(llm: dict[str, Any]) -> dict[str, int]:
     return {"contextWindow": window, "maxInputTokens": max(1, min(budget, window - output)), "maxTokens": output}
 
 
+def cline_pricing(pricing: dict[str, Any] | None) -> dict[str, float]:
+    """Cline's `pricing` (USD per million tokens: input, output, cacheRead,
+    cacheWrite) - what it multiplies the reported usage with to show the cost
+    of a task. Empty when mcprack advertises no price."""
+    if not pricing:
+        return {}
+    return {key: float(pricing.get(key) or 0) for key in ("input", "output", "cacheRead", "cacheWrite")}
+
+
+def model_entries(llm: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """models.json entries for every model mcprack advertises: the LLM
+    gateway lists several (so the user can switch in Cline), an older mcprack
+    only the one. Each carries the context budget and, when known, the price."""
+    entries: dict[str, dict[str, Any]] = {}
+    for model in llm.get("models") or []:
+        wanted = token_budget(model)
+        if model.get("name"):
+            wanted["name"] = model["name"]
+        if model.get("supports_vision"):
+            wanted["supportsVision"] = True
+        price = cline_pricing(model.get("pricing"))
+        if price:
+            wanted["pricing"] = price
+        if wanted:
+            entries[model["id"]] = wanted
+    if llm["model"] not in entries:
+        wanted = token_budget(llm)
+        price = cline_pricing(llm.get("pricing"))
+        if price:
+            wanted["pricing"] = price
+        if wanted:
+            entries[llm["model"]] = wanted
+    return entries
+
+
 def merge_model_info(existing: dict[str, Any], llm: dict[str, Any]) -> tuple[dict[str, Any], bool]:
-    """models.json: record the context budget of the advertised model, so Cline
-    compacts the conversation before the server refuses a request.
+    """models.json: record the context budget and the price of the advertised
+    models, so Cline compacts the conversation before the server refuses a
+    request and shows what a task costs (instead of $0.00).
 
     Cline estimates tokens from characters (about 4 per token) while e.g. the
     Qwen tokenizer averages 2-4, so with `contextWindow` alone (= the server
     limit) Cline compacted only after the server had answered "request exceeds
     the available context size". `maxInputTokens` - half the window unless
     mcprack says otherwise - moves the compaction early enough.
+    Other keys of an entry (set by the user or Cline) are kept.
     Returns (content, changed)."""
-    wanted = token_budget(llm)
-    if not wanted:
+    entries = model_entries(llm)
+    if not entries:
         return existing, False
     data = dict(existing or {})
     data.setdefault("version", 1)
     providers = dict(data.get("providers") or {}) if isinstance(data.get("providers"), dict) else {}
     provider = dict(providers.get(llm["provider"]) or {})
     models = dict(provider.get("models") or {}) if isinstance(provider.get("models"), dict) else {}
-    info = dict(models.get(llm["model"]) or {}) if isinstance(models.get(llm["model"]), dict) else {}
-    if all(info.get(key) == value for key, value in wanted.items()):
+    changed = False
+    for model_id, wanted in entries.items():
+        info = dict(models.get(model_id) or {}) if isinstance(models.get(model_id), dict) else {}
+        if all(info.get(key) == value for key, value in wanted.items()):
+            continue
+        info.update(wanted)
+        models[model_id] = info
+        changed = True
+    if not changed:
         return existing, False
-    info.update(wanted)
-    models[llm["model"]] = info
     provider["models"] = models
     providers[llm["provider"]] = provider
     data["providers"] = providers
