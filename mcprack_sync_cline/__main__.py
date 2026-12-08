@@ -19,7 +19,7 @@ from .provider import EndpointChange, merge_model_info, merge_provider, model_en
 
 # Relay routes that carry no credential of their own (OAuth / Bearer mode).
 # Cline does not expand ${VAR}, so for these the token is written as a header.
-_TOKENLESS = re.compile(r"/proxy/mcp/(aggregate|\d+)/?$")
+_TOKENLESS = re.compile(r"/proxy/mcp/(aggregate(/p/\d+)?|\d+)/?$")
 # Per-entry keys the user sets in Cline (tool auto-approval, switching a server
 # off, a longer timeout): a sync never overrides them.
 KEEP_LOCAL = frozenset({"disabled", "autoApprove", "alwaysAllow", "timeout"})
