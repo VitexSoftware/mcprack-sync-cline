@@ -112,12 +112,25 @@ def gateway_key(args: argparse.Namespace, settings: Any, llm: dict[str, Any], pr
         if llm_key_works(llm["base_url"], key, allow_insecure=settings.allow_insecure):
             return key
         print("llm:       the gateway no longer accepts Cline's key (expired or revoked) - getting a new one")
+    elif key == "none":
+        print("llm:       Cline has the placeholder key 'none' (the gateway rejects it) - getting a personal key")
     if args.dry_run:
         print("llm:       would get a personal key for the LLM gateway (POST /api/v1/me/llm-key)")
         return key if isinstance(key, str) and key else "<new key>"
-    created = create_llm_key(
-        settings.url, settings.token, client="cline", host=socket.gethostname(), allow_insecure=settings.allow_insecure
-    )
+    try:
+        created = create_llm_key(
+            settings.url, settings.token, client="cline", host=socket.gethostname(),
+            allow_insecure=settings.allow_insecure,
+        )
+    except McprackApiError as exc:
+        if exc.status == 403:
+            raise ValueError(
+                "the sync token may not create LLM keys - create a new token with scopes config:read and "
+                f"llm:access at {settings.url}/account/tokens (preset: client sync tool), then run configure again"
+            ) from exc
+        if exc.status == 404:
+            raise ValueError(f"the LLM gateway is not enabled on {settings.url}") from exc
+        raise
     print("llm:       got a personal key for the LLM gateway" +
           (f" (valid until {created['expires_at']})" if created.get("expires_at") else ""))
     return created["token"]
