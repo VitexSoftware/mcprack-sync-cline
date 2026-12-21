@@ -1,5 +1,7 @@
 mcprack-sync-cline (1.1.0-1) UNRELEASED; urgency=medium
 
+  * Sync the Agent Skills selected in mcprack into ~/.cline/skills;
+    scripts only after "configure --allow-skill-scripts" (vitex#348).
   * Write every model mcprack advertises into models.json with Cline's
     pricing, so Cline shows the cost of a task instead of $0.00 and the
     model can be switched in Cline (spoje#20477).

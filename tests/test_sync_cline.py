@@ -70,6 +70,12 @@ class FakeMcprack:
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
 
+@pytest.fixture(autouse=True)
+def no_skills(monkeypatch):
+    """No skills selected; the real request would go out to the network."""
+    monkeypatch.setattr("mcprack_client.cli.fetch_skills", lambda *a, **k: [])
+
+
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg-config"))

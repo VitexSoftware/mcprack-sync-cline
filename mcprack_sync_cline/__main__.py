@@ -14,7 +14,7 @@ from mcprack_client.cli import run_cli
 from mcprack_client.validate import origin_of, transport_is_acceptable
 from mcprack_client.write import ConcurrentModification, atomic_write_json, file_signature, load_json_file
 
-from .paths import mcp_settings_path, models_path, providers_path
+from .paths import mcp_settings_path, models_path, providers_path, skills_dir
 from .provider import EndpointChange, merge_model_info, merge_provider, model_entries
 
 # Relay routes that carry no credential of their own (OAuth / Bearer mode).
@@ -226,6 +226,7 @@ def main(argv: list[str] | None = None) -> int:
         extend_sync_parser=_extend_sync,
         transform_remote=add_token_header,
         after_sync=sync_llm,
+        resolve_skills_dir=skills_dir,
     )
 
 

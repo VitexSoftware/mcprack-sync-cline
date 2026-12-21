@@ -26,3 +26,7 @@ def providers_path() -> Path:
 
 def models_path() -> Path:
     return settings_dir() / "models.json"
+
+
+def skills_dir() -> Path:
+    return cline_dir() / "skills"
