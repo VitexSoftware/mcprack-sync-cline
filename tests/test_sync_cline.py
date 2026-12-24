@@ -319,3 +319,17 @@ def test_gateway_on_foreign_origin_gets_no_key(env, capsys):
     assert tool.main(["sync"]) == 1
     assert fake.minted == []
     assert "no key is sent there" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("relay, warned", [
+    ({"auth": "bearer", "token_ok": False}, True),
+    ({"auth": "bearer", "token_ok": True}, False),
+    ({"auth": "url", "token_ok": False}, False),
+    (None, False),
+])
+@pytest.mark.parametrize("options", [[], ["--no-llm"]])
+def test_warns_about_a_token_the_relay_refuses(env, capsys, relay, warned, options):
+    fake, _settings = env
+    fake.agent = {"recommended_client": "cline", "llm": None, "relay": relay}
+    assert tool.main(["sync", *options]) == 0
+    assert ("no scope proxy:access" in capsys.readouterr().err) is warned

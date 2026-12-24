@@ -1,5 +1,7 @@
 mcprack-sync-cline (1.1.0-1) UNRELEASED; urgency=medium
 
+  * Warn when the sync token lacks proxy:access, without which Cline cannot
+    use the MCP servers (vitex#386); needs python3-mcprack-client 1.7.0.
   * Sync the Agent Skills selected in mcprack into ~/.cline/skills;
     scripts only after "configure --allow-skill-scripts" (vitex#348).
   * Write every model mcprack advertises into models.json with Cline's

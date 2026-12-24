@@ -136,17 +136,35 @@ def gateway_key(args: argparse.Namespace, settings: Any, llm: dict[str, Any], pr
     return created["token"]
 
 
+def warn_relay_access(agent: dict[str, Any], settings: Any) -> None:
+    """Cline sends the sync token to the relay. A token without proxy:access
+    syncs fine and then every server rejects it, which Cline reports as an
+    OAuth problem - say so here instead."""
+    relay = agent.get("relay")
+    if relay and relay["auth"] == "bearer" and relay["token_ok"] is False:
+        print(
+            "warning:   this token has no scope proxy:access, so Cline cannot use the MCP servers - create a "
+            f"token with it at {settings.url}/account/tokens (preset: terminal application or client sync tool "
+            "on an OAuth instance) and save it with `mcprack-sync-cline configure`",
+            file=sys.stderr,
+        )
+
+
 def sync_llm(args: argparse.Namespace, settings: Any) -> int:
-    if getattr(args, "no_llm", False):
-        return 0
+    no_llm = getattr(args, "no_llm", False)
     try:
         agent = fetch_agent(settings.url, settings.token, allow_insecure=settings.allow_insecure)
     except McprackApiError as exc:
+        if no_llm:
+            return 0
         if exc.status == 404:
             print("llm:       this mcprack does not advertise an agent setup (older version) - skipped")
             return 0
         print(f"llm:       {exc}", file=sys.stderr)
         return 1
+    warn_relay_access(agent, settings)
+    if no_llm:
+        return 0
     llm = agent["llm"]
     if agent["recommended_client"] != "cline":
         print(f"note:      mcprack recommends the '{agent['recommended_client']}' client, not Cline")

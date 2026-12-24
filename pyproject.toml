@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "MIT"}
 authors = [{name = "Vítězslav Dvořák", email = "info@vitexsoftware.cz"}]
-dependencies = ["mcprack-client>=1.6.0"]
+dependencies = ["mcprack-client>=1.7.0"]
 
 [project.scripts]
 mcprack-sync-cline = "mcprack_sync_cline.__main__:main"
