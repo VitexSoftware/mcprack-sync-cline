@@ -1,0 +1,17 @@
+#!/bin/sh
+set -e
+
+# System-wide default address, shared with the other mcprack-sync-* tools and
+# therefore not a conffile: created only when nothing provides it yet, a user's
+# ~/.config/mcprack/client.env always wins.
+if [ "$1" = configure ] && [ ! -e /etc/mcprack/client.env ]; then
+    install -d -m 0755 /etc/mcprack
+    cat > /etc/mcprack/client.env <<'EOT'
+# Default mcprack for the mcprack-sync-* tools. Personal settings and the API
+# token belong to ~/.config/mcprack/client.env, which overrides this file.
+MCPRACK_URL=https://mcp.vitexsoftware.com
+EOT
+    chmod 0644 /etc/mcprack/client.env
+fi
+
+#DEBHELPER#

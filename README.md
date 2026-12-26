@@ -33,10 +33,11 @@ Cline is mcprack's recommended agent. `$CLINE_DIR` is honoured, like Cline does.
 ## Install and set up
 
 ```bash
-sudo apt install cline-client mcprack-sync-cline
+sudo apt install cline-client mcprack-sync-cline   # and/or cline-desktop
+# the package points to https://mcp.vitexsoftware.com (/etc/mcprack/client.env)
 # a personal API token from mcprack (Account → API tokens, preset "Client sync tool"),
 # scopes config:read + llm:access (+ proxy:access when mcprack runs with OAuth)
-mcprack-sync-cline configure --url https://mcprack.example.com   # asks for the token
+mcprack-sync-cline configure   # asks for the token; --url selects another mcprack
 mcprack-sync-cline sync --set-default
 cline "which MCP tools do you have?"
 ```

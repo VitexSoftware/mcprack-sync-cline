@@ -1,3 +1,12 @@
+mcprack-sync-cline (1.2.0-1) UNRELEASED; urgency=medium
+
+  * Default to https://mcp.vitexsoftware.com on new installs through
+    /etc/mcprack/client.env; only the API token has to be entered.
+  * Recommend cline-client or cline-desktop.
+  * Build for bookworm, forky, noble and resolute too (vitex#410).
+
+ -- Vítězslav Dvořák <info@vitexsoftware.cz>  Sat, 26 Dec 2026 12:00:00 +0100
+
 mcprack-sync-cline (1.1.0-1) UNRELEASED; urgency=medium
 
   * Warn when the sync token lacks proxy:access, without which Cline cannot

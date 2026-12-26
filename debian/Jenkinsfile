@@ -3,12 +3,12 @@
 // Current version of this Pipeline https://github.com/VitexSoftware/BuildImages/blob/main/Test/Jenkinsfile
 
 String[] distributions = [
-			// 'debian:bookworm',
+			'debian:bookworm',
 			'debian:trixie',
-			// 'debian:forky', // Disabled: Forky is still unstable/research-only.
-			// 'ubuntu:jammy',
-			// 'ubuntu:noble',
-			// 'ubuntu:resolute',
+			'debian:forky',
+			// 'ubuntu:jammy', // setuptools on jammy cannot read [project]
+			'ubuntu:noble',
+			'ubuntu:resolute',
 ]
 
 String vendor = 'vitexsoftware'

@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+
+# Remove the default only if it is still exactly what postinst wrote.
+if [ "$1" = purge ] && [ -f /etc/mcprack/client.env ] &&
+    [ "$(grep -v '^#' /etc/mcprack/client.env)" = "MCPRACK_URL=https://mcp.vitexsoftware.com" ]; then
+    rm -f /etc/mcprack/client.env
+    rmdir /etc/mcprack 2>/dev/null || true
+fi
+
+#DEBHELPER#

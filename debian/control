@@ -19,12 +19,15 @@ Architecture: all
 Depends:
  ${misc:Depends},
  ${python3:Depends},
- python3-mcprack-client (>= 1.7.0),
+ python3-mcprack-client (>= 1.7.1),
 Recommends:
- cline-client,
+ cline-client | cline-desktop,
 Description: set up Cline CLI from mcprack: MCP servers and the LLM
  Fetches the user's selected MCP servers from a mcprack instance and merges
  them into Cline CLI's cline_mcp_settings.json, and writes the LLM that
  mcprack recommends (for example a local llama.cpp server) into Cline's
  provider settings, so `cline` works with one command. Honours CLINE_DIR.
  Includes an optional systemd user timer.
+ .
+ A new install points to https://mcp.vitexsoftware.com through
+ /etc/mcprack/client.env; only a personal API token is needed.
