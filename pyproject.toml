@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mcprack-sync-cline"
-version = "1.2.0"
+version = "1.3.0"
 description = "Keep Cline CLI's MCP servers and LLM provider in sync with mcprack"
 readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "MIT"}
 authors = [{name = "Vítězslav Dvořák", email = "info@vitexsoftware.cz"}]
-dependencies = ["mcprack-client>=1.8.0"]
+dependencies = ["mcprack-client>=1.9.0"]
 
 [project.scripts]
 mcprack-sync-cline = "mcprack_sync_cline.__main__:main"

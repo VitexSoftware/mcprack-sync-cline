@@ -1,3 +1,10 @@
+mcprack-sync-cline (1.3.0-1) UNRELEASED; urgency=medium
+
+  * Add Windows support via mcprack-client >=1.9.0 and UTF-8 BOM config
+    handling (vitex#447).
+
+ -- Vítězslav Dvořák <info@vitexsoftware.cz>  Fri, 01 Jan 2027 15:00:00 +0100
+
 mcprack-sync-cline (1.2.0-1) UNRELEASED; urgency=medium
 
   * Default to https://mcp.vitexsoftware.com on new installs through

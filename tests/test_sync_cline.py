@@ -102,7 +102,7 @@ def test_fresh_install_gets_servers_and_default_llm(env):
 
     mcp = _read(settings / "cline_mcp_settings.json")
     assert mcp["mcpServers"]["mcprack"]["type"] == "streamableHttp"
-    assert stat.S_IMODE(os.stat(settings / "cline_mcp_settings.json").st_mode) == 0o600  # holds a credential URL
+    assert os.name == "nt" or stat.S_IMODE(os.stat(settings / "cline_mcp_settings.json").st_mode) == 0o600  # holds a credential URL
 
     providers = _read(settings / "providers.json")
     assert providers["lastUsedProvider"] == "openai-compatible"
